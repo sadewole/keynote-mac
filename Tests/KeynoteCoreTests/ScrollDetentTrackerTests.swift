@@ -32,4 +32,14 @@ final class ScrollDetentTrackerTests: XCTestCase {
         XCTAssertNil(tracker.process(delta: 1, isContinuous: false, timestamp: 2.005))
         XCTAssertEqual(tracker.process(delta: -1, isContinuous: false, timestamp: 2.03)?.direction, .down)
     }
+
+    func testContinuousMomentumEndAndCancelledBounceAreSuppressed() {
+        var tracker = ScrollDetentTracker(detentThreshold: 20.0, continuousRefractory: 0.01, idleResetInterval: 0.2)
+        // Momentum end (phase 3) must not fire
+        XCTAssertNil(tracker.process(delta: -35, isContinuous: true, timestamp: 3.00, momentumPhase: 3, scrollPhase: 0))
+        // Cancelled bounce (scrollPhase 8) must not fire
+        XCTAssertNil(tracker.process(delta: -35, isContinuous: true, timestamp: 3.05, momentumPhase: 0, scrollPhase: 8))
+        // Tiny trailing inertia delta during momentum (momentumPhase 2) must not fire
+        XCTAssertNil(tracker.process(delta: -1.0, isContinuous: true, timestamp: 3.10, momentumPhase: 2, scrollPhase: 0))
+    }
 }

@@ -65,7 +65,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let settings: AppSettings
     private let audioEngine: AudioEngine
     private let hasInputPermission: () -> Bool
+    private let hasAccessibilityPermission: () -> Bool
     private let onRequestPermission: () -> Void
+    private let onRequestAccessibility: () -> Void
     private let onSettingsChanged: () -> Void
 
     private let statusItem: NSStatusItem
@@ -80,6 +82,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let keyboardSoundsItem = NSMenuItem()
     private let volumeItem = NSMenuItem()
     private let permissionItem = NSMenuItem()
+    private let accessibilityItem = NSMenuItem()
     private let testSoundItem = NSMenuItem()
     private let launchAtLoginItem = NSMenuItem()
 
@@ -93,13 +96,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         settings: AppSettings,
         audioEngine: AudioEngine,
         hasInputPermission: @escaping () -> Bool,
+        hasAccessibilityPermission: @escaping () -> Bool,
         onRequestPermission: @escaping () -> Void,
+        onRequestAccessibility: @escaping () -> Void,
         onSettingsChanged: @escaping () -> Void
     ) {
         self.settings = settings
         self.audioEngine = audioEngine
         self.hasInputPermission = hasInputPermission
+        self.hasAccessibilityPermission = hasAccessibilityPermission
         self.onRequestPermission = onRequestPermission
+        self.onRequestAccessibility = onRequestAccessibility
         self.onSettingsChanged = onSettingsChanged
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -150,8 +157,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             item.state = abs(snap.volume - value) < 0.025 ? .on : .off
         }
 
-        // Conditional Input Monitoring permission prompt
+        // Conditional permission prompts
         permissionItem.isHidden = hasInputPermission()
+        accessibilityItem.isHidden = hasAccessibilityPermission()
 
         // Launch at Login
         launchAtLoginItem.isEnabled = LaunchAtLogin.isAvailable
@@ -241,9 +249,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        // Conditional Input Monitoring permission row
+        // Conditional permission rows
         configureItem(permissionItem, title: "Enable Input Monitoring…", symbol: "exclamationmark.triangle.fill", action: #selector(requestPermission))
         menu.addItem(permissionItem)
+
+        configureItem(accessibilityItem, title: "Enable Accessibility (Smart Sound)…", symbol: "accessibility", action: #selector(requestAccessibility))
+        menu.addItem(accessibilityItem)
 
         // Utility rows
         configureItem(testSoundItem, title: "Test Sound", symbol: "play.circle", action: #selector(playTestSound))
@@ -369,6 +380,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func requestPermission() {
         onRequestPermission()
+    }
+
+    @objc private func requestAccessibility() {
+        onRequestAccessibility()
     }
 
     @objc private func playTestSound() {

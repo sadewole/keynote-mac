@@ -13,6 +13,8 @@ public final class SoundBank: @unchecked Sendable {
     public static let mouseDownVariants = 3
     public static let mouseUpVariants = 2
     public static let scrollVariants = 3
+    public static let nonTextDownVariants = 3
+    public static let nonTextUpVariants = 2
 
     public let sampleRate: Double
     public let samples: [Float]
@@ -24,6 +26,8 @@ public final class SoundBank: @unchecked Sendable {
     private let mouseUpBaseOffset: Int
     private let scrollUpBaseOffset: Int
     private let scrollDownBaseOffset: Int
+    private let nonTextDownBaseOffset: Int
+    private let nonTextUpBaseOffset: Int
 
     public init() {
         self.sampleRate = SoundSynthesizer.sampleRate
@@ -86,6 +90,16 @@ public final class SoundBank: @unchecked Sendable {
             append(SoundSynthesizer.synthesizeScrollTick(isUp: false, variant: variant))
         }
 
+        // 7. Non-text-field Key Down / Up
+        self.nonTextDownBaseOffset = table.count
+        for variant in 0..<Self.nonTextDownVariants {
+            append(SoundSynthesizer.synthesizeNonTextFieldKey(isDown: true, variant: variant))
+        }
+        self.nonTextUpBaseOffset = table.count
+        for variant in 0..<Self.nonTextUpVariants {
+            append(SoundSynthesizer.synthesizeNonTextFieldKey(isDown: false, variant: variant))
+        }
+
         self.samples = flatSamples
         self.descriptors = table
     }
@@ -130,6 +144,16 @@ public final class SoundBank: @unchecked Sendable {
     public func scrollSoundID(isUp: Bool, variantIndex: Int) -> Int {
         let v = abs(variantIndex) % Self.scrollVariants
         return (isUp ? scrollUpBaseOffset : scrollDownBaseOffset) + v
+    }
+
+    public func nonTextFieldSoundID(isDown: Bool, variantIndex: Int) -> Int {
+        if isDown {
+            let v = abs(variantIndex) % Self.nonTextDownVariants
+            return nonTextDownBaseOffset + v
+        } else {
+            let v = abs(variantIndex) % Self.nonTextUpVariants
+            return nonTextUpBaseOffset + v
+        }
     }
 
     private static func profileIndex(_ profile: KeyboardSoundProfile) -> Int {

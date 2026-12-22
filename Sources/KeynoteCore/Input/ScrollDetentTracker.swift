@@ -50,10 +50,24 @@ public struct ScrollDetentTracker: Sendable {
     public mutating func process(
         delta: Double,
         isContinuous: Bool,
-        timestamp: TimeInterval
+        timestamp: TimeInterval,
+        momentumPhase: Int64 = 0,
+        scrollPhase: Int64 = 0
     ) -> ScrollDetent? {
         if delta == 0.0 || !delta.isFinite {
             return nil
+        }
+
+        if isContinuous {
+            // Suppress momentum-end (3) and cancelled (8) rubber-band bounce phases.
+            if momentumPhase == 3 || scrollPhase == 8 {
+                accumulator = 0.0
+                return nil
+            }
+            // Suppress tiny trailing inertia coast ticks after lifting fingers.
+            if momentumPhase != 0 && abs(delta) < 1.5 {
+                return nil
+            }
         }
 
         let direction: ScrollDetent.Direction = delta > 0.0 ? .up : .down

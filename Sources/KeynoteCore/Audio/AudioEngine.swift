@@ -282,16 +282,22 @@ public final class AudioEngine: @unchecked Sendable {
     public func playKey(
         keyCode: UInt16,
         isDown: Bool,
+        isTextInput: Bool = true,
         settings: SettingsSnapshot
     ) {
         let variant = nextVariantIndex(keySeed: Int(keyCode))
-        let category = KeyboardLayoutMap.category(forKeyCode: keyCode)
-        let soundID = soundBank.keySoundID(
-            profile: settings.keyboardSoundProfile,
-            category: category,
-            isDown: isDown,
-            variantIndex: variant
-        )
+        let soundID: Int
+        if isTextInput {
+            let category = KeyboardLayoutMap.category(forKeyCode: keyCode)
+            soundID = soundBank.keySoundID(
+                profile: settings.keyboardSoundProfile,
+                category: category,
+                isDown: isDown,
+                variantIndex: variant
+            )
+        } else {
+            soundID = soundBank.nonTextFieldSoundID(isDown: isDown, variantIndex: variant)
+        }
         let pan: Float = settings.spatialAudioEnabled ? KeyboardLayoutMap.pan(forKeyCode: keyCode) : 0.0
         let (pitchRate, gain) = variation(forRandomized: settings.randomizedPitchEnabled, keyCode: keyCode)
         trigger(soundID: soundID, gain: gain, pan: pan, pitchRate: pitchRate)

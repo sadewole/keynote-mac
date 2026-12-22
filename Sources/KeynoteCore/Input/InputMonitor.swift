@@ -3,9 +3,9 @@ import Foundation
 import os
 
 public enum InputEvent: Sendable {
-    case key(keyCode: UInt16, isDown: Bool)
+    case key(keyCode: UInt16, isDown: Bool, hasCommandOrControl: Bool)
     case mouseClick(isDown: Bool, pan: Float)
-    case mouseScroll(detent: ScrollDetent, pan: Float)
+    case mouseScroll(detent: ScrollDetent, pan: Float, location: CGPoint)
 }
 
 /// Global, listen-only `CGEventTap` monitor running on a dedicated `.userInteractive` thread
@@ -154,14 +154,16 @@ public final class InputMonitor: @unchecked Sendable {
                 return
             }
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            onEvent(.key(keyCode: keyCode, isDown: true))
+            let hasShortcutMod = event.flags.contains(.maskCommand) || event.flags.contains(.maskControl)
+            onEvent(.key(keyCode: keyCode, isDown: true, hasCommandOrControl: hasShortcutMod))
 
         case .keyUp:
             if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
                 return
             }
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            onEvent(.key(keyCode: keyCode, isDown: false))
+            let hasShortcutMod = event.flags.contains(.maskCommand) || event.flags.contains(.maskControl)
+            onEvent(.key(keyCode: keyCode, isDown: false, hasCommandOrControl: hasShortcutMod))
 
         case .flagsChanged:
             let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
@@ -170,7 +172,7 @@ public final class InputMonitor: @unchecked Sendable {
             // Caps Lock toggles state on press rather than holding down.
             if keyCode == 57 {
                 stateLock.withLock { $0.activeModifierFlags = rawFlags }
-                onEvent(.key(keyCode: keyCode, isDown: true))
+                onEvent(.key(keyCode: keyCode, isDown: true, hasCommandOrControl: false))
                 return
             }
 
@@ -188,7 +190,7 @@ public final class InputMonitor: @unchecked Sendable {
             }
 
             if let isDown = transition {
-                onEvent(.key(keyCode: keyCode, isDown: isDown))
+                onEvent(.key(keyCode: keyCode, isDown: isDown, hasCommandOrControl: false))
             }
 
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
@@ -212,13 +214,22 @@ public final class InputMonitor: @unchecked Sendable {
                 rawDelta = vertical != 0.0 ? vertical : fallback
             }
 
+            let momentumPhase = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
+            let scrollPhase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
             let now = CFAbsoluteTimeGetCurrent()
             let detent = stateLock.withLock { state in
-                state.scrollTracker.process(delta: rawDelta, isContinuous: isContinuous, timestamp: now)
+                state.scrollTracker.process(
+                    delta: rawDelta,
+                    isContinuous: isContinuous,
+                    timestamp: now,
+                    momentumPhase: momentumPhase,
+                    scrollPhase: scrollPhase
+                )
             }
             if let detent {
-                let pan = Self.cursorPan(for: event.location)
-                onEvent(.mouseScroll(detent: detent, pan: pan))
+                let location = event.location
+                let pan = Self.cursorPan(for: location)
+                onEvent(.mouseScroll(detent: detent, pan: pan, location: location))
             }
 
         default:

@@ -30,6 +30,18 @@ public enum KeyboardLayoutMap {
         }
     }
 
+    /// Returns `true` for printable character keys (letters, numbers, punctuation, space, backspace)
+    /// where pressing outside a text input should play the distinct non-text-field sound.
+    /// Navigation, Escape, Tab, Return, Function, and Modifier keys return `false`.
+    public static func isPrintableTypingKey(_ keyCode: UInt16) -> Bool {
+        switch keyCode {
+        case 36, 48, 53, 54...63, 71, 76, 96...101, 103, 109, 111, 114...126:
+            return false
+        default:
+            return true
+        }
+    }
+
     public static func modifierMask(forKeyCode keyCode: UInt16) -> UInt64? {
         switch keyCode {
         case 54: return nxDeviceRCmdKeyMask

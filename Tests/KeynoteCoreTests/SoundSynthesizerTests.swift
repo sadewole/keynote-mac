@@ -79,6 +79,20 @@ final class SoundSynthesizerTests: XCTestCase {
         XCTAssertGreaterThan(highFreqRatio(of: mxBlue), highFreqRatio(of: topre))
     }
 
+    func testNonTextFieldKeySoundIsDistinctAndBounded() {
+        let down = SoundSynthesizer.synthesizeNonTextFieldKey(isDown: true, variant: 0)
+        let up = SoundSynthesizer.synthesizeNonTextFieldKey(isDown: false, variant: 0)
+        let regular = SoundSynthesizer.synthesizeKey(profile: .holyPanda, category: .alpha, isDown: true, variant: 0)
+
+        let downStats = stats(of: down)
+        let upStats = stats(of: up)
+        XCTAssertTrue(downStats.allFinite && upStats.allFinite)
+        XCTAssertLessThanOrEqual(downStats.peak, 0.6)
+        XCTAssertGreaterThan(downStats.rms, 0.01)
+        XCTAssertLessThan(upStats.peak, downStats.peak)
+        XCTAssertLessThan(highFreqRatio(of: down), highFreqRatio(of: regular))
+    }
+
     func testSoundBankGenerationPerformanceAndBounds() {
         let start = CFAbsoluteTimeGetCurrent()
         let bank = SoundBank()
