@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings: appSettings,
             audioEngine: engine,
             hasInputPermission: { [weak monitor] in
-                (monitor?.isRunning ?? false) || InputMonitor.hasInputMonitoringPermission()
+                monitor?.isRunning ?? false
             },
             onRequestPermission: { [weak self] in
                 self?.requestInputMonitoringPermission()

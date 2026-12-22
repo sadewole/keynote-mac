@@ -113,13 +113,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func refreshUI() {
         let snap = settings.snapshot
 
-        // Status bar icon reflects active & unmuted state cleanly.
+        // Status bar logo reflects active & unmuted state cleanly.
         if let button = statusItem.button {
-            let symbolName = (snap.anySoundEnabled && snap.volume > 0.001) ? "keyboard.fill" : "keyboard"
-            let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Keynote")
-            image?.isTemplate = true
-            button.image = image
-            button.toolTip = snap.anySoundEnabled ? "Keynote — Active" : "Keynote — Paused"
+            let active = snap.anySoundEnabled && snap.volume > 0.001
+            button.image = KeynoteLogo.statusBarImage(isActive: active)
+            button.toolTip = active ? "Keynote — Active" : "Keynote — Paused"
         }
 
         // Main toggles
@@ -290,10 +288,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             item.state = abs(vol - value) < 0.025 ? .on : .off
         }
         if let button = statusItem.button {
-            let symbolName = (settings.anySoundEnabled && vol > 0.001) ? "keyboard.fill" : "keyboard"
-            let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Keynote")
-            image?.isTemplate = true
-            button.image = image
+            let active = settings.anySoundEnabled && vol > 0.001
+            button.image = KeynoteLogo.statusBarImage(isActive: active)
+            button.toolTip = active ? "Keynote — Active" : "Keynote — Paused"
         }
     }
 
