@@ -45,13 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
                 // Keep focus cache fresh after navigation keys or idle gaps without blocking the tap.
                 if !isDown && (keyCode == 48 || keyCode == 36 || keyCode == 53) {
-                    axContext.scheduleFocusRefresh(delay: 0.035)
+                    axContext.scheduleFocusRefresh(delay: 0.03)
                 } else if isDown {
-                    axContext.scheduleFocusRefreshIfStale(maxAge: 0.25)
+                    axContext.scheduleFocusRefreshIfStale(maxAge: 0.08)
                 }
 
             case .mouseClick(let isDown, let pan):
-                if !isDown {
+                if isDown {
+                    axContext.scheduleFocusRefresh(delay: 0.015)
+                } else {
                     // Clicking often moves focus into/out of text fields; refresh shortly after release.
                     axContext.scheduleFocusRefresh(delay: 0.035)
                 }

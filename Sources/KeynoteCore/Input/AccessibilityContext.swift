@@ -31,6 +31,20 @@ public enum TextInputClassifier {
         "co.zeit.hyper"
     ]
 
+    private static let nonScrollableChromeRoles: Set<String> = [
+        "AXDesktop",
+        "AXMenuBar",
+        "AXMenuBarItem",
+        "AXMenu",
+        "AXToolbar",
+        "AXDock"
+    ]
+
+    public static func isNonScrollableChrome(role: String?) -> Bool {
+        guard let role else { return false }
+        return nonScrollableChromeRoles.contains(role)
+    }
+
     public static func isTextInput(
         role: String?,
         subrole: String?,
@@ -200,11 +214,12 @@ public final class AccessibilityContext: @unchecked Sendable {
         var focusedObj: CFTypeRef?
         let err = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedObj)
         guard err == .success, let focusedObj, CFGetTypeID(focusedObj) == AXUIElementGetTypeID() else {
-            // If no focused UI element is reported (e.g. clicking desktop / empty window), treat as non-text-input.
-            let fallback: Bool = (err == .noValue) ? false : true
-            cache.withLock {
-                $0.isFocusedInTextInput = fallback
-                $0.lastFocusRefresh = CFAbsoluteTimeGetCurrent()
+            // No focused element or unsupported attribute means focus is not inside a text input.
+            if err == .noValue || err == .attributeUnsupported {
+                cache.withLock {
+                    $0.isFocusedInTextInput = false
+                    $0.lastFocusRefresh = CFAbsoluteTimeGetCurrent()
+                }
             }
             return
         }
@@ -239,17 +254,21 @@ public final class AccessibilityContext: @unchecked Sendable {
             return
         }
 
-        // Walk up the ancestor chain looking for an AXScrollArea or AXWebArea.
+        // Walk up the ancestor chain looking for an AXScrollArea with a readable scrollbar.
+        // Only suppress scroll sound when we are certain (explicit scrollbar at 0.0/1.0, or
+        // explicitly non-scrollable macOS chrome like Desktop / MenuBar / Toolbar).
+        // For Electron, Chrome, Terminal, and custom scroll views without native AXScrollBar,
+        // fall back to `.unknown` so valid scrolling always makes sound.
         var current: AXUIElement? = startElement
-        var sawWebArea = false
+        var sawNonScrollableChrome = false
 
-        for _ in 0..<10 {
+        for _ in 0..<24 {
             guard let el = current else { break }
             AXUIElementSetMessagingTimeout(el, 0.04)
             let role = copyStringAttribute(el, kAXRoleAttribute as CFString)
 
-            if role == "AXWebArea" {
-                sawWebArea = true
+            if TextInputClassifier.isNonScrollableChrome(role: role) {
+                sawNonScrollableChrome = true
             }
 
             if role == "AXScrollArea" {
@@ -260,18 +279,14 @@ public final class AccessibilityContext: @unchecked Sendable {
                         return
                     }
                 }
-                // ScrollArea exists without a readable vertical scrollbar:
-                // if it wraps web content, fall back to `.unknown`; otherwise it's non-scrollable.
-                updateScrollCache(sawWebArea ? .unknown : .none, point: point)
+                updateScrollCache(.unknown, point: point)
                 return
             }
 
             current = copyElementAttribute(el, kAXParentAttribute as CFString)
         }
 
-        // No AXScrollArea ancestor found: web/Electron custom views fall back to `.unknown`,
-        // while native non-scrollable chrome (desktop, toolbars, dialogs) returns `.none`.
-        updateScrollCache(sawWebArea ? .unknown : .none, point: point)
+        updateScrollCache(sawNonScrollableChrome ? .none : .unknown, point: point)
     }
 
     private func updateScrollCache(_ bounds: ScrollBounds, point: CGPoint) {

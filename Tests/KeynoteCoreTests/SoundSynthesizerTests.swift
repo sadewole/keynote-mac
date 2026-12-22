@@ -87,7 +87,7 @@ final class SoundSynthesizerTests: XCTestCase {
         let downStats = stats(of: down)
         let upStats = stats(of: up)
         XCTAssertTrue(downStats.allFinite && upStats.allFinite)
-        XCTAssertLessThanOrEqual(downStats.peak, 0.6)
+        XCTAssertLessThanOrEqual(downStats.peak, 0.7)
         XCTAssertGreaterThan(downStats.rms, 0.01)
         XCTAssertLessThan(upStats.peak, downStats.peak)
         XCTAssertLessThan(highFreqRatio(of: down), highFreqRatio(of: regular))

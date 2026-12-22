@@ -48,4 +48,13 @@ final class AccessibilityContextTests: XCTestCase {
         XCTAssertFalse(KeyboardLayoutMap.isPrintableTypingKey(55)) // Left Command
         XCTAssertFalse(KeyboardLayoutMap.isPrintableTypingKey(123)) // Left Arrow
     }
+
+    func testNonScrollableChromeRoles() {
+        XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXDesktop"))
+        XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXMenuBar"))
+        XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXToolbar"))
+        XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXGroup"))
+        XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXWindow"))
+        XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXWebArea"))
+    }
 }

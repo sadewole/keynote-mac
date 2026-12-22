@@ -601,37 +601,43 @@ public enum SoundSynthesizer {
         return buffer
     }
 
-    /// Softer, muted hollow mechanical tap used when pressing printable keys outside a text field.
+    /// Distinct, soft hollow tonal "bop" used when pressing printable keys outside a text field,
+    /// immediately distinguishable from crisp mechanical switch clacks/thocks.
     public static func synthesizeNonTextFieldKey(isDown: Bool, variant: Int) -> [Float] {
         let seed = (isDown ? UInt64(101) : UInt64(211)) &+ UInt64(bitPattern: Int64(variant)) &* 3571
         var rng = SplitMix64(seed: seed ^ 0x94D0_49BB_1331_11EB)
 
-        let pitchScale = rng.nextDouble(in: 0.96...1.04) * (isDown ? 1.0 : 1.15)
-        let durationMs = isDown ? 30.0 : 16.0
+        let pitchScale = rng.nextDouble(in: 0.98...1.02)
+        let durationMs = isDown ? 46.0 : 18.0
         let frameCount = max(128, Int((durationMs * 0.001 * sampleRate).rounded()))
 
         var buffer = [Float](repeating: 0.0, count: frameCount)
-        var hollowFilter = BiquadFilter(mode: .bandpass, frequency: 620.0 * pitchScale, q: 2.8, sampleRate: sampleRate)
-        var mutedTapFilter = BiquadFilter(mode: .bandpass, frequency: 1180.0 * pitchScale, q: 2.2, sampleRate: sampleRate)
 
-        let bodyOmega = 2.0 * Double.pi * 270.0 * pitchScale
-        let bodyDecay = (isDown ? 0.0085 : 0.0045)
-        let hollowDecay = (isDown ? 0.0060 : 0.0035)
-        let tapDecay = (isDown ? 0.0028 : 0.0018)
-        let attackFrames = max(6, Int(0.00045 * sampleRate))
-        let fadeOutFrames = max(24, Int(0.003 * sampleRate))
+        // Clean downward-gliding hollow wood/marimba-like "bop" (480Hz -> 270Hz) with soft overtone
+        let startFreq = (isDown ? 485.0 : 340.0) * pitchScale
+        let endFreq = (isDown ? 265.0 : 240.0) * pitchScale
+        let glideTau = 0.011
+        let bodyDecay = isDown ? 0.014 : 0.0055
+        let overtoneDecay = isDown ? 0.0075 : 0.003
+
+        var phase1 = 0.0
+        var phase2 = 0.0
+        let attackFrames = max(8, Int(0.0008 * sampleRate))
+        let fadeOutFrames = max(32, Int(0.004 * sampleRate))
 
         for i in 0..<frameCount {
             let t = Double(i) / sampleRate
-            let noise = rng.nextSignedFloat()
+            let instFreq = endFreq + (startFreq - endFreq) * exp(-t / glideTau)
+            phase1 += 2.0 * Double.pi * instFreq / sampleRate
+            phase2 += 2.0 * Double.pi * (instFreq * 1.505) / sampleRate
 
-            let bodyEnv = Float(exp(-t / bodyDecay))
-            let body = Float(sin(bodyOmega * t)) * bodyEnv * 0.65
+            let env1 = Float(exp(-t / bodyDecay))
+            let env2 = Float(exp(-t / overtoneDecay))
+            let subtleKnock = rng.nextSignedFloat() * Float(exp(-t / 0.0018)) * 0.10
 
-            let hollow = hollowFilter.process(noise) * Float(exp(-t / hollowDecay)) * 1.9
-            let tap = mutedTapFilter.process(noise) * Float(exp(-t / tapDecay)) * 1.1
-
-            var sample = body + hollow * 0.72 + tap * 0.35
+            var sample = Float(sin(phase1)) * env1 * 0.85
+                + Float(sin(phase2)) * env2 * 0.28
+                + subtleKnock
 
             if i < attackFrames {
                 let u = Double(i) / Double(attackFrames)
@@ -644,12 +650,12 @@ public enum SoundSynthesizer {
             buffer[i] = sample
         }
 
-        var highpass = BiquadFilter(mode: .highpass, frequency: 95.0, q: 0.707, sampleRate: sampleRate)
-        var lowpass = BiquadFilter(mode: .lowpass, frequency: 1650.0, q: 0.72, sampleRate: sampleRate)
+        var highpass = BiquadFilter(mode: .highpass, frequency: 120.0, q: 0.707, sampleRate: sampleRate)
+        var lowpass = BiquadFilter(mode: .lowpass, frequency: 1400.0, q: 0.707, sampleRate: sampleRate)
         highpass.processInPlace(&buffer)
         lowpass.processInPlace(&buffer)
 
-        normalize(&buffer, targetPeak: isDown ? 0.52 : 0.25)
+        normalize(&buffer, targetPeak: isDown ? 0.62 : 0.18)
         return buffer
     }
 
