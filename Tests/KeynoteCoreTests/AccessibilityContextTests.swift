@@ -8,6 +8,8 @@ final class AccessibilityContextTests: XCTestCase {
         XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXComboBox", subrole: nil, isEditable: nil, bundleIdentifier: nil))
         XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXTextField", subrole: "AXSearchField", isEditable: nil, bundleIdentifier: nil))
         XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXWebArea", subrole: nil, isEditable: true, bundleIdentifier: "com.google.Chrome"))
+        XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXGroup", subrole: nil, isEditable: nil, isValueSettable: true, bundleIdentifier: "com.microsoft.VSCode"))
+        XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXGroup", subrole: nil, isEditable: nil, hasTextSelectionRange: true, bundleIdentifier: "com.tinyspeck.slackmacgap"))
         XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXWindow", subrole: nil, isEditable: false, bundleIdentifier: "com.apple.Terminal"))
         XCTAssertTrue(TextInputClassifier.isTextInput(role: nil, subrole: nil, isEditable: nil, bundleIdentifier: "com.mitchellh.ghostty"))
     }
@@ -15,8 +17,12 @@ final class AccessibilityContextTests: XCTestCase {
     func testTextInputClassifierRejectsNonTextElements() {
         XCTAssertFalse(TextInputClassifier.isTextInput(role: "AXWindow", subrole: nil, isEditable: false, bundleIdentifier: "com.apple.finder"))
         XCTAssertFalse(TextInputClassifier.isTextInput(role: "AXButton", subrole: nil, isEditable: nil, bundleIdentifier: "com.apple.Safari"))
+        XCTAssertFalse(TextInputClassifier.isTextInput(role: "AXSlider", subrole: nil, isEditable: nil, isValueSettable: true, bundleIdentifier: "com.apple.systempreferences"))
         XCTAssertFalse(TextInputClassifier.isTextInput(role: "AXWebArea", subrole: nil, isEditable: false, bundleIdentifier: "com.apple.Safari"))
         XCTAssertFalse(TextInputClassifier.isTextInput(role: nil, subrole: nil, isEditable: nil, bundleIdentifier: "com.apple.finder"))
+        // Opaque containers in Electron / third-party apps fail open so typing never falsely plays the non-text sound.
+        XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXWindow", subrole: nil, isEditable: nil, bundleIdentifier: "com.microsoft.VSCode"))
+        XCTAssertTrue(TextInputClassifier.isTextInput(role: "AXGroup", subrole: nil, isEditable: nil, bundleIdentifier: "com.tinyspeck.slackmacgap"))
     }
 
     func testScrollBoundsAtEdgesAndMiddle() {
@@ -52,7 +58,7 @@ final class AccessibilityContextTests: XCTestCase {
     func testNonScrollableChromeRoles() {
         XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXDesktop"))
         XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXMenuBar"))
-        XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXToolbar"))
+        XCTAssertTrue(TextInputClassifier.isNonScrollableChrome(role: "AXDock"))
         XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXGroup"))
         XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXWindow"))
         XCTAssertFalse(TextInputClassifier.isNonScrollableChrome(role: "AXWebArea"))

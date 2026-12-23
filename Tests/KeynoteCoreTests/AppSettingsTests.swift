@@ -18,9 +18,9 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.keyPressEnabled)
         XCTAssertFalse(settings.spatialAudioEnabled)
         XCTAssertFalse(settings.randomizedPitchEnabled)
-        XCTAssertEqual(settings.mouseSoundProfile, .omronCrisp)
-        XCTAssertEqual(settings.keyboardSoundProfile, .holyPanda)
-        XCTAssertEqual(settings.volume, 0.75, accuracy: 0.001)
+        XCTAssertEqual(settings.mouseSoundProfile, .razerOptical)
+        XCTAssertEqual(settings.keyboardSoundProfile, .cherryMXRed)
+        XCTAssertEqual(settings.volume, 0.25, accuracy: 0.001)
         XCTAssertTrue(settings.anySoundEnabled)
     }
 

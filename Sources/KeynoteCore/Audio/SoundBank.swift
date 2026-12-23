@@ -158,13 +158,18 @@ public final class SoundBank: @unchecked Sendable {
 
     private static func profileIndex(_ profile: KeyboardSoundProfile) -> Int {
         switch profile {
-        case .holyPanda: return 0
-        case .cherryMXBlue: return 1
-        case .gateronInkBlack: return 2
-        case .topreElectrostatic: return 3
-        case .cherryMXBrown: return 4
-        case .ibmModelM: return 5
-        case .vintageTypewriter: return 6
+        case .cherryMXRed: return 0
+        case .creamyPEFoam: return 1
+        case .bobaU4T: return 2
+        case .holyPanda: return 3
+        case .gateronInkBlack: return 4
+        case .cherryMXBlue: return 5
+        case .kailhBoxJade: return 6
+        case .topreElectrostatic: return 7
+        case .cherryMXBrown: return 8
+        case .ibmModelM: return 9
+        case .vintageTypewriter: return 10
+        case .macBookScissor: return 11
         }
     }
 
@@ -172,8 +177,11 @@ public final class SoundBank: @unchecked Sendable {
         switch profile {
         case .omronCrisp: return 0
         case .kailhGM8: return 1
-        case .silentTactile: return 2
-        case .retroMechanical: return 3
+        case .huanoPinkDot: return 2
+        case .razerOptical: return 3
+        case .magicMouseGlass: return 4
+        case .silentTactile: return 5
+        case .retroMechanical: return 6
         }
     }
 }

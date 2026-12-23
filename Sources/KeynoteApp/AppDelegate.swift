@@ -4,11 +4,17 @@ import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private struct FrontmostApp: Sendable {
+        var bundleID: String?
+        var pid: pid_t?
+    }
+
     private let settings = AppSettings()
     private lazy var audioEngine = AudioEngine(initialVolume: settings.volume)
-    private let frontmostBundleLock = OSAllocatedUnfairLock<String?>(initialState: nil)
+    private let frontmostAppLock = OSAllocatedUnfairLock<FrontmostApp>(initialState: FrontmostApp())
     private lazy var accessibilityContext = AccessibilityContext { [weak self] in
-        self?.frontmostBundleLock.withLock { $0 }
+        guard let self else { return (nil, nil) }
+        return self.frontmostAppLock.withLock { ($0.bundleID, $0.pid) }
     }
     private var inputMonitor: InputMonitor?
     private var menuController: StatusMenuController?
@@ -17,8 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var appActivateObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        frontmostBundleLock.withLock {
-            $0 = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let initialApp = NSWorkspace.shared.frontmostApplication
+        frontmostAppLock.withLock {
+            $0 = FrontmostApp(bundleID: initialApp?.bundleIdentifier, pid: initialApp?.processIdentifier)
         }
 
         let engine = self.audioEngine
@@ -60,10 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard snap.mouseClickEnabled else { return }
                 engine.playMouseClick(isDown: isDown, pan: pan, settings: snap)
 
-            case .mouseScroll(let detent, let pan, let location):
+            case .mouseScroll(let detent, let pan, let location, let isHorizontal):
                 guard snap.mouseScrollEnabled else { return }
-                axContext.scheduleScrollRefresh(at: location)
-                guard axContext.canScroll(direction: detent.direction, at: location) else { return }
+                if !isHorizontal {
+                    axContext.scheduleScrollRefresh(at: location)
+                    guard axContext.canScroll(direction: detent.direction, at: location) else { return }
+                }
                 engine.playMouseScroll(detent: detent, pan: pan, settings: snap)
             }
         }
@@ -108,10 +117,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            let bundleID = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let info = FrontmostApp(bundleID: app?.bundleIdentifier, pid: app?.processIdentifier)
             Task { @MainActor in
                 guard let self else { return }
-                self.frontmostBundleLock.withLock { $0 = bundleID }
+                self.frontmostAppLock.withLock { $0 = info }
                 self.accessibilityContext.scheduleFocusRefresh(delay: 0.04)
             }
         }

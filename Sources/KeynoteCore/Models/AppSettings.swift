@@ -17,9 +17,9 @@ public struct SettingsSnapshot: Sendable, Equatable {
         keyPressEnabled: Bool = true,
         spatialAudioEnabled: Bool = false,
         randomizedPitchEnabled: Bool = false,
-        mouseSoundProfile: MouseSoundProfile = .omronCrisp,
-        keyboardSoundProfile: KeyboardSoundProfile = .holyPanda,
-        volume: Float = 0.75
+        mouseSoundProfile: MouseSoundProfile = .razerOptical,
+        keyboardSoundProfile: KeyboardSoundProfile = .cherryMXRed,
+        volume: Float = 0.25
     ) {
         self.mouseClickEnabled = mouseClickEnabled
         self.mouseScrollEnabled = mouseScrollEnabled
@@ -36,7 +36,7 @@ public struct SettingsSnapshot: Sendable, Equatable {
     }
 
     public static func clampVolume(_ value: Float) -> Float {
-        if !value.isFinite { return 0.75 }
+        if !value.isFinite { return 0.25 }
         return min(max(value, 0.0), 1.0)
     }
 }
@@ -65,9 +65,9 @@ public final class AppSettings: @unchecked Sendable {
             keyPressEnabled: userDefaults.object(forKey: Keys.keyPressEnabled) as? Bool ?? true,
             spatialAudioEnabled: userDefaults.object(forKey: Keys.spatialAudioEnabled) as? Bool ?? false,
             randomizedPitchEnabled: userDefaults.object(forKey: Keys.randomizedPitchEnabled) as? Bool ?? false,
-            mouseSoundProfile: (userDefaults.string(forKey: Keys.mouseSoundProfile)).flatMap(MouseSoundProfile.init(rawValue:)) ?? .omronCrisp,
-            keyboardSoundProfile: (userDefaults.string(forKey: Keys.keyboardSoundProfile)).flatMap(KeyboardSoundProfile.init(rawValue:)) ?? .holyPanda,
-            volume: userDefaults.object(forKey: Keys.volume) as? Float ?? 0.75
+            mouseSoundProfile: (userDefaults.string(forKey: Keys.mouseSoundProfile)).flatMap(MouseSoundProfile.init(rawValue:)) ?? .razerOptical,
+            keyboardSoundProfile: (userDefaults.string(forKey: Keys.keyboardSoundProfile)).flatMap(KeyboardSoundProfile.init(rawValue:)) ?? .cherryMXRed,
+            volume: userDefaults.object(forKey: Keys.volume) as? Float ?? 0.25
         )
         self.lock = OSAllocatedUnfairLock(initialState: loaded)
     }

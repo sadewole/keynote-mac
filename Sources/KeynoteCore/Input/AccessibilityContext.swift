@@ -10,12 +10,32 @@ public enum TextInputClassifier {
         "AXTextArea",
         "AXComboBox",
         "AXSearchField",
-        "AXSecureTextField"
+        "AXSecureTextField",
+        "AXText"
     ]
 
     private static let textInputSubroles: Set<String> = [
         "AXSearchField",
-        "AXSecureTextField"
+        "AXSecureTextField",
+        "AXTextField",
+        "AXCodeEditor"
+    ]
+
+    /// Roles whose `AXValue` may be settable (sliders, checkboxes, etc.) that are NOT text inputs.
+    private static let nonTextSettableRoles: Set<String> = [
+        "AXSlider",
+        "AXCheckBox",
+        "AXRadioButton",
+        "AXPopUpButton",
+        "AXScrollBar",
+        "AXSplitter",
+        "AXIncrementor",
+        "AXColorWell",
+        "AXDisclosureTriangle",
+        "AXValueIndicator",
+        "AXButton",
+        "AXMenuButton",
+        "AXTabGroup"
     ]
 
     /// Terminal apps render text inside custom views rather than standard `AXTextArea` elements.
@@ -31,13 +51,50 @@ public enum TextInputClassifier {
         "co.zeit.hyper"
     ]
 
+    /// Roles that are positively known to NOT accept text typing.
+    /// Opaque container roles (`AXWindow`, `AXGroup`, `AXUnknown`, `AXScrollArea`) are intentionally
+    /// excluded so Electron / custom editors that don't expose granular AX trees never get false non-text sounds.
+    private static let explicitNonTextRoles: Set<String> = [
+        "AXDesktop",
+        "AXButton",
+        "AXCheckBox",
+        "AXRadioButton",
+        "AXPopUpButton",
+        "AXMenuButton",
+        "AXSlider",
+        "AXImage",
+        "AXLink",
+        "AXTabGroup",
+        "AXToolbar",
+        "AXMenuBar",
+        "AXMenuBarItem",
+        "AXMenu",
+        "AXMenuItem",
+        "AXList",
+        "AXTable",
+        "AXOutline",
+        "AXBrowser",
+        "AXIcon",
+        "AXScrollBar",
+        "AXDisclosureTriangle",
+        "AXDock"
+    ]
+
     private static let nonScrollableChromeRoles: Set<String> = [
         "AXDesktop",
         "AXMenuBar",
         "AXMenuBarItem",
         "AXMenu",
-        "AXToolbar",
         "AXDock"
+    ]
+
+    /// Native Apple apps where `AXWindow` / `AXGroup` focus with no text field genuinely means non-text focus.
+    private static let nativeNonTextWindowApps: Set<String> = [
+        "com.apple.finder",
+        "com.apple.systempreferences",
+        "com.apple.Preview",
+        "com.apple.Music",
+        "com.apple.Photos"
     ]
 
     public static func isNonScrollableChrome(role: String?) -> Bool {
@@ -49,6 +106,8 @@ public enum TextInputClassifier {
         role: String?,
         subrole: String?,
         isEditable: Bool?,
+        isValueSettable: Bool = false,
+        hasTextSelectionRange: Bool = false,
         bundleIdentifier: String?
     ) -> Bool {
         if let bundleID = bundleIdentifier, terminalBundleIDs.contains(bundleID) {
@@ -63,7 +122,27 @@ public enum TextInputClassifier {
         if isEditable == true {
             return true
         }
-        return false
+        if hasTextSelectionRange {
+            return true
+        }
+        if let role, explicitNonTextRoles.contains(role) {
+            return false
+        }
+        if role == "AXWebArea" {
+            // Non-editable webpage body (when an input IS focused on a webpage, role is AXTextField/AXTextArea or AXEditable == true).
+            return false
+        }
+        if isValueSettable {
+            if let role, nonTextSettableRoles.contains(role) {
+                return false
+            }
+            return true
+        }
+        if let bundleID = bundleIdentifier, nativeNonTextWindowApps.contains(bundleID) {
+            return false
+        }
+        // Fail open for opaque app containers (AXWindow / AXGroup / AXUnknown in Electron, custom editors, etc.).
+        return true
     }
 }
 
@@ -111,10 +190,10 @@ public final class AccessibilityContext: @unchecked Sendable {
 
     private let cache = OSAllocatedUnfairLock<CacheState>(initialState: CacheState())
     private let axQueue = DispatchQueue(label: "com.keynote.accessibility", qos: .userInitiated)
-    private let frontmostBundleProvider: @Sendable () -> String?
+    private let frontmostAppProvider: @Sendable () -> (bundleID: String?, pid: pid_t?)
 
-    public init(frontmostBundleProvider: @escaping @Sendable () -> String? = { nil }) {
-        self.frontmostBundleProvider = frontmostBundleProvider
+    public init(frontmostAppProvider: @escaping @Sendable () -> (bundleID: String?, pid: pid_t?) = { (nil, nil) }) {
+        self.frontmostAppProvider = frontmostAppProvider
     }
 
     public static func isTrusted() -> Bool {
@@ -199,7 +278,9 @@ public final class AccessibilityContext: @unchecked Sendable {
     }
 
     private func performFocusQuery() {
-        let bundleID = frontmostBundleProvider()
+        let appInfo = frontmostAppProvider()
+        let bundleID = appInfo.bundleID
+
         if TextInputClassifier.isTextInput(role: nil, subrole: nil, isEditable: nil, bundleIdentifier: bundleID) {
             cache.withLock {
                 $0.isFocusedInTextInput = true
@@ -208,37 +289,82 @@ public final class AccessibilityContext: @unchecked Sendable {
             return
         }
 
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, 0.04)
+        // Prefer querying the frontmost app directly (more reliable for Electron/custom apps),
+        // falling back to system-wide focused element.
+        var focusedElement: AXUIElement?
+        var lastError: AXError = .failure
 
-        var focusedObj: CFTypeRef?
-        let err = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedObj)
-        guard err == .success, let focusedObj, CFGetTypeID(focusedObj) == AXUIElementGetTypeID() else {
-            // No focused element or unsupported attribute means focus is not inside a text input.
-            if err == .noValue || err == .attributeUnsupported {
-                cache.withLock {
-                    $0.isFocusedInTextInput = false
-                    $0.lastFocusRefresh = CFAbsoluteTimeGetCurrent()
-                }
+        if let pid = appInfo.pid, pid > 0 {
+            let appEl = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(appEl, 0.04)
+            var focusedObj: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+            lastError = err
+            if err == .success, let focusedObj, CFGetTypeID(focusedObj) == AXUIElementGetTypeID() {
+                focusedElement = (focusedObj as! AXUIElement)
+            }
+        }
+
+        if focusedElement == nil {
+            let systemWide = AXUIElementCreateSystemWide()
+            AXUIElementSetMessagingTimeout(systemWide, 0.04)
+            var focusedObj: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+            lastError = err
+            if err == .success, let focusedObj, CFGetTypeID(focusedObj) == AXUIElementGetTypeID() {
+                focusedElement = (focusedObj as! AXUIElement)
+            }
+        }
+
+        guard let element = focusedElement else {
+            // Only treat missing focus as non-text-input in known native desktop/file apps (e.g. Finder);
+            // fail open (`true`) for apps that don't expose Accessibility focus attributes.
+            let isNativeNonText = bundleID.map { $0 == "com.apple.finder" } ?? false
+            let isText = (lastError == .noValue && isNativeNonText) ? false : true
+            cache.withLock {
+                $0.isFocusedInTextInput = isText
+                $0.lastFocusRefresh = CFAbsoluteTimeGetCurrent()
             }
             return
         }
 
-        let element = focusedObj as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.04)
 
         let role = copyStringAttribute(element, kAXRoleAttribute as CFString)
         let subrole = copyStringAttribute(element, kAXSubroleAttribute as CFString)
         let isEditable = copyBoolAttribute(element, "AXEditable" as CFString)
-        let isText = TextInputClassifier.isTextInput(
+        let isValueSettable = isAttributeSettable(element, kAXValueAttribute as CFString)
+        let hasTextSelectionRange = hasAttribute(element, kAXSelectedTextRangeAttribute as CFString)
+
+        var isText = TextInputClassifier.isTextInput(
             role: role,
             subrole: subrole,
             isEditable: isEditable,
+            isValueSettable: isValueSettable,
+            hasTextSelectionRange: hasTextSelectionRange,
             bundleIdentifier: bundleID
         )
 
+        // Check immediate parent if focused on inline AXStaticText inside an input/editor.
+        if !isText && role == "AXStaticText", let parent = copyElementAttribute(element, kAXParentAttribute as CFString) {
+            AXUIElementSetMessagingTimeout(parent, 0.04)
+            let pRole = copyStringAttribute(parent, kAXRoleAttribute as CFString)
+            let pSubrole = copyStringAttribute(parent, kAXSubroleAttribute as CFString)
+            let pEditable = copyBoolAttribute(parent, "AXEditable" as CFString)
+            let pSettable = isAttributeSettable(parent, kAXValueAttribute as CFString)
+            isText = TextInputClassifier.isTextInput(
+                role: pRole,
+                subrole: pSubrole,
+                isEditable: pEditable,
+                isValueSettable: pSettable,
+                hasTextSelectionRange: false,
+                bundleIdentifier: bundleID
+            )
+        }
+
+        let resolvedIsText = isText
         cache.withLock {
-            $0.isFocusedInTextInput = isText
+            $0.isFocusedInTextInput = resolvedIsText
             $0.lastFocusRefresh = CFAbsoluteTimeGetCurrent()
         }
     }
@@ -254,28 +380,41 @@ public final class AccessibilityContext: @unchecked Sendable {
             return
         }
 
-        // Walk up the ancestor chain looking for an AXScrollArea with a readable scrollbar.
-        // Only suppress scroll sound when we are certain (explicit scrollbar at 0.0/1.0, or
-        // explicitly non-scrollable macOS chrome like Desktop / MenuBar / Toolbar).
-        // For Electron, Chrome, Terminal, and custom scroll views without native AXScrollBar,
-        // fall back to `.unknown` so valid scrolling always makes sound.
+        // Walk up the ancestor chain looking for explicitly non-scrollable desktop/menu chrome
+        // or a native Apple app's AXScrollArea with a live scrollbar at its exact 0.0/1.0 limit.
+        // Third-party, Electron, and Chromium scrollbars often report stale 0.0/1.0 values, so
+        // only enforce scrollbar-edge suppression on native `com.apple.*` apps.
+        let bundleID = frontmostAppProvider().bundleID
+        let isAppleNativeApp = bundleID?.hasPrefix("com.apple.") ?? false
         var current: AXUIElement? = startElement
         var sawNonScrollableChrome = false
+        var sawWebArea = false
 
         for _ in 0..<24 {
             guard let el = current else { break }
             AXUIElementSetMessagingTimeout(el, 0.04)
             let role = copyStringAttribute(el, kAXRoleAttribute as CFString)
 
+            if role == "AXWebArea" {
+                sawWebArea = true
+            }
             if TextInputClassifier.isNonScrollableChrome(role: role) {
                 sawNonScrollableChrome = true
             }
 
             if role == "AXScrollArea" {
+                guard isAppleNativeApp && (!sawWebArea || bundleID == "com.apple.Safari") else {
+                    updateScrollCache(.unknown, point: point)
+                    return
+                }
                 if let vBar = copyElementAttribute(el, kAXVerticalScrollBarAttribute as CFString) {
                     AXUIElementSetMessagingTimeout(vBar, 0.04)
-                    if let val = copyDoubleAttribute(vBar, kAXValueAttribute as CFString) {
-                        updateScrollCache(ScrollBounds.fromScrollBarValue(val), point: point)
+                    let enabled = copyBoolAttribute(vBar, kAXEnabledAttribute as CFString) ?? true
+                    let minVal = copyDoubleAttribute(vBar, kAXMinValueAttribute as CFString) ?? 0.0
+                    let maxVal = copyDoubleAttribute(vBar, kAXMaxValueAttribute as CFString) ?? 1.0
+                    if enabled && maxVal > minVal, let val = copyDoubleAttribute(vBar, kAXValueAttribute as CFString) {
+                        let normalized = (val - minVal) / (maxVal - minVal)
+                        updateScrollCache(ScrollBounds.fromScrollBarValue(normalized), point: point)
                         return
                     }
                 }
@@ -319,6 +458,17 @@ public final class AccessibilityContext: @unchecked Sendable {
             return number.doubleValue
         }
         return nil
+    }
+
+    private func isAttributeSettable(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+        var settable: DarwinBoolean = false
+        guard AXUIElementIsAttributeSettable(element, attribute, &settable) == .success else { return false }
+        return settable.boolValue
+    }
+
+    private func hasAttribute(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute, &value) == .success && value != nil
     }
 
     private func copyElementAttribute(_ element: AXUIElement, _ attribute: CFString) -> AXUIElement? {

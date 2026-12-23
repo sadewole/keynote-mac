@@ -29,10 +29,10 @@ public struct ScrollDetentTracker: Sendable {
     private var lastTriggerTime: TimeInterval = -.infinity
 
     public init(
-        detentThreshold: Double = 30.0,
+        detentThreshold: Double = 18.0,
         continuousRefractory: TimeInterval = 0.022,
         discreteRefractory: TimeInterval = 0.018,
-        idleResetInterval: TimeInterval = 0.15
+        idleResetInterval: TimeInterval = 0.30
     ) {
         self.detentThreshold = detentThreshold
         self.continuousRefractory = continuousRefractory

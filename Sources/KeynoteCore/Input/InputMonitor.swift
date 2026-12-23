@@ -5,7 +5,7 @@ import os
 public enum InputEvent: Sendable {
     case key(keyCode: UInt16, isDown: Bool, hasCommandOrControl: Bool)
     case mouseClick(isDown: Bool, pan: Float)
-    case mouseScroll(detent: ScrollDetent, pan: Float, location: CGPoint)
+    case mouseScroll(detent: ScrollDetent, pan: Float, location: CGPoint, isHorizontal: Bool)
 }
 
 /// Global, listen-only `CGEventTap` monitor running on a dedicated `.userInteractive` thread
@@ -204,14 +204,31 @@ public final class InputMonitor: @unchecked Sendable {
         case .scrollWheel:
             let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
             let rawDelta: Double
+            let isHorizontal: Bool
             if isContinuous {
                 let vertical = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
                 let horizontal = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
-                rawDelta = abs(vertical) >= abs(horizontal) ? vertical : horizontal
+                if abs(vertical) >= abs(horizontal) {
+                    rawDelta = vertical
+                    isHorizontal = false
+                } else {
+                    rawDelta = horizontal
+                    isHorizontal = true
+                }
             } else {
-                let vertical = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-                let fallback = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
-                rawDelta = vertical != 0.0 ? vertical : fallback
+                let vFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+                let vInt = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
+                let vertical = vFixed != 0.0 ? vFixed : vInt
+                let hFixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
+                let hInt = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))
+                let horizontal = hFixed != 0.0 ? hFixed : hInt
+                if abs(vertical) >= abs(horizontal) {
+                    rawDelta = vertical
+                    isHorizontal = false
+                } else {
+                    rawDelta = horizontal
+                    isHorizontal = true
+                }
             }
 
             let momentumPhase = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
@@ -229,7 +246,7 @@ public final class InputMonitor: @unchecked Sendable {
             if let detent {
                 let location = event.location
                 let pan = Self.cursorPan(for: location)
-                onEvent(.mouseScroll(detent: detent, pan: pan, location: location))
+                onEvent(.mouseScroll(detent: detent, pan: pan, location: location, isHorizontal: isHorizontal))
             }
 
         default:
